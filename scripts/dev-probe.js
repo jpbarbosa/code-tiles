@@ -83,7 +83,7 @@ const READ = `(() => {
         drawn: after.content !== 'none',
         size: after.width,
         running: document.getAnimations().map((animation) => animation.animationName)
-          .filter((name) => name.startsWith('ct-ring')),
+          .filter((name) => name?.startsWith('ct-ring')),
       };
     })(),
     // The maximize seam: the item this app adds to the activity bar, above the editor's own list
