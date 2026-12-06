@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { authorizeUrl, decodeToken, decodeUsage, pkce, splitCode } from '../src/main/oauth.js';
-import { USAGE_WINDOWS, elapsedFraction, resetLabel } from '../src/shell/format.js';
+import { USAGE_WINDOWS, elapsedFraction, resetLabel, stripWindows } from '../src/shell/format.js';
 
 test('a usage window the account does not have is absent, not zero', () => {
   const usage = decodeUsage({
@@ -14,6 +14,13 @@ test('a usage window the account does not have is absent, not zero', () => {
   assert.deepEqual(usage.sevenDay, { utilization: 0, resetsAt: null });
   assert.equal(usage.sevenDayOpus, null);
   assert.equal(usage.sevenDaySonnet, null);
+});
+
+test('the strip draws a bar only for a window the account reports, and both before any reading', () => {
+  const reading = { utilization: 9, resetsAt: null };
+  assert.deepEqual(stripWindows({ fiveHour: null, sevenDay: reading }), ['sevenDay']);
+  assert.deepEqual(stripWindows({ fiveHour: reading, sevenDay: reading }), ['fiveHour', 'sevenDay']);
+  assert.deepEqual(stripWindows({ connected: true, fiveHour: null, sevenDay: null }), ['fiveHour', 'sevenDay']);
 });
 
 test('a reading outside 0-100, or missing entirely, never reaches a bar', () => {

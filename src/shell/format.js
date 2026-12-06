@@ -27,6 +27,14 @@ export const USAGE_WINDOWS = {
   sevenDaySonnet: { units: 7, unit: 24 * HOUR },
 };
 
+// The strip's windows worth a bar: the ones the account reports. Until any reading arrives, all of
+// them, so a connected launch keeps its bars while the first fetch is in flight instead of
+// drawing nothing and then growing the widget.
+export function stripWindows(account, windows = ['fiveHour', 'sevenDay']) {
+  const reported = windows.filter((key) => account?.[key]);
+  return reported.length ? reported : windows;
+}
+
 // How far through its window a reading is, 0 to 1, read back from when it resets. No reset means
 // no window is open, and so nothing to mark.
 export function elapsedFraction(usageWindow, reading, now = Date.now()) {

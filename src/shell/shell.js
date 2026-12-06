@@ -1,7 +1,7 @@
 // The shell draws around the tiles: the strip, the empty state, and the focused tile's glow in
 // the gutter. It never draws over a tile, because a WebContentsView paints above this page by
 // construction - anything that has to appear inside a window is a seam, not an overlay.
-import { USAGE_WINDOWS, elapsedFraction, projectMark, rampFor } from './format.js';
+import { USAGE_WINDOWS, elapsedFraction, projectMark, rampFor, stripWindows } from './format.js';
 
 const chips = document.getElementById('chips');
 const grounds = document.getElementById('grounds');
@@ -99,21 +99,26 @@ function emptyTile(project) {
   return tile;
 }
 
+const TAGS = { fiveHour: '5h', sevenDay: '7d' };
+
 // Account-global, so this widget is about the account and not about any tile. Green while there
 // is room, red at the cap: the colour is the reading, the length is how far along.
 function renderUsage(account) {
   const connected = Boolean(account.connected) && !account.needsReauth;
   const shown = (reading) => (reading ? `${Math.round(reading.utilization)}%` : '-');
+  const drawn = stripWindows(account);
 
   usage.dataset.connected = String(connected);
   usage.querySelector('.offer').textContent = account.needsReauth ? 'Reconnect Claude' : 'Connect Claude';
   usage.title = connected
-    ? `Claude usage: 5h ${shown(account.fiveHour)}, 7d ${shown(account.sevenDay)}. Click for detail.`
+    ? `Claude usage: ${drawn.map((key) => `${TAGS[key]} ${shown(account[key])}`).join(', ')}. Click for detail.`
     : 'Connect your Claude account to see usage.';
 
   // No clock of its own: the mark moves when a reading is published, every five minutes, which is
   // about two pixels on the 5h bar and far less on the 7d.
   usage.querySelectorAll('.bar').forEach((bar) => {
+    bar.hidden = !drawn.includes(bar.dataset.window);
+    bar.previousElementSibling.hidden = bar.hidden;
     const reading = account[bar.dataset.window];
     const utilization = reading?.utilization || 0;
     const fill = bar.querySelector('.fill');
