@@ -35,7 +35,15 @@ const BAR = 'class CompositeBar extends Widget{'
   + 'toShow.push(this.model.activeItem.id));size>limit&&toShow.length;)toShow.pop();'
   + 'return{toShow,total,maxVisible}}}';
 
+// The webview's answer to a find, which the host script posts as a bare boolean.
+const DID_FIND = 'class WebviewElement{'
+  + 'constructor(){this.handlers={};this.results=[];'
+  + 'this._hasFindResult={fire:r=>this.results.push(r)};'
+  + 'this._register(this.on("did-find",({didFind:f})=>{this._hasFindResult.fire(f)}))}'
+  + 'on(c,h){this.handlers[c]=h}_register(x){return x}}';
+
 const SHAPES = {
+  'ct:did-find': DID_FIND,
   ':scope > .ct-footer': 'class Part extends Component{'
     + 'create(e,t){this.parent=e,this.titleArea=this.createTitleArea(e,t),'
     + 'this.contentArea=this.createContentArea(e,t),'
@@ -117,6 +125,15 @@ test('a view in the overflow stays there while it is the one you are in', () => 
 test('bar-views alone lets the open view back into the column', () => {
   const { toShow } = drawn(['ct:bar-views'], 'workbench.view.extensions');
   assert.deepEqual(toShow, [...LIVED_IN, 'workbench.view.extensions']);
+});
+
+test('a find result reaches the find box in either shape the webview posts', () => {
+  const { patch } = patches.find(({ patch: p }) => p.marker === 'ct:did-find');
+  const element = new (new Function(`return ${DID_FIND.replace(patch.find, patch.replace)}`)())();
+  element.handlers['did-find'](true);
+  element.handlers['did-find'](false);
+  element.handlers['did-find']({ didFind: true });
+  assert.deepEqual(element.results, [true, false, true]);
 });
 
 test('every patch rewrites its shape once, into code that parses', () => {

@@ -97,7 +97,10 @@ export default {
   comment saying which rule forced it.
 - **`init(ctx, api)`** is for behaviour: reading something out of the workbench, drawing the
   badge, forwarding a click. It runs in the preload's isolated world with DOM access, and it
-  is handed `api.onContext`, `api.send` and `api.whenReady`.
+  is handed `api.onContext`, `api.send` and `api.whenReady`. A page's own JS objects are out of
+  its reach; where one must be replaced, `webFrame.executeJavaScript` says it in the top frame's
+  world and walks to the frame, and the replacement only forwards, as an event the seam answers
+  (`chat-find`).
 
 `ctx` is the project context:
 `{ folder, name, hue, icon, tint, claudeState, focused, tiled, maximized, layout, corners }`. It arrives

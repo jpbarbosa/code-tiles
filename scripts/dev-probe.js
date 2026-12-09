@@ -284,6 +284,35 @@ const READ = `(() => {
       };
       return walk(document);
     })(),
+    // The chat-find seam, read in the Claude page: its sheet, whether the page's own find is the
+    // seam's (this script runs in the page's world, which is the only place that shows), and what a
+    // search for a word in the transcript answers. The search is cleared again after.
+    chatFind: (() => {
+      const walk = (doc) => {
+        if (doc.querySelector('link[href*="anthropic.claude-code-"]')) {
+          const view = doc.defaultView;
+          const word = (doc.querySelector('[class*="timelineMessage_"]')?.textContent.match(/[A-Za-z]{5,}/) ?? [])[0];
+          const found = word ? view.find(word, false, false) : null;
+          const lit = view.CSS.highlights.get('code-tiles-find')?.size ?? 0;
+          if (word) view.find('', false, false);
+          return {
+            sheet: Boolean(doc.getElementById('code-tiles-chat-find')),
+            own: Boolean(view.find.codeTiles),
+            word: word ?? null,
+            found,
+            lit,
+          };
+        }
+        let frames;
+        try { frames = doc.querySelectorAll('iframe'); } catch { return null; }
+        for (const frame of frames) {
+          try { if (frame.contentDocument) { const hit = walk(frame.contentDocument); if (hit) return hit; } }
+          catch { /* cross-origin */ }
+        }
+        return null;
+      };
+      return walk(document);
+    })(),
     // The chat-marks seam, read in the Claude page: its sheet, and whether the input it pastes an
     // edit back into still answers to its label. It opens no preview and pastes nothing, since an
     // attachment would land in a real draft.

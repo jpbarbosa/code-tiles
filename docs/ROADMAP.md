@@ -284,6 +284,12 @@ What the tree does today, what comes next, and what to check when the server is 
   `chat-offscreen` (a long Claude session no longer slowing every switch that resizes its tile: a
   message off screen skips style and layout, `content-visibility: auto`, since the extension
   restyles its whole page from its own animation frames on every resize),
+  `chat-find` (⌘F in the Claude chat finding what is on the page: the web build's webview find runs
+  the page's `window.find()`, which reported a tool block's folded tail found without showing it
+  and searched from wherever the selection was. The page's `find` is now a search of its readable
+  text that lights every match, fires `beforematch` so the extension unfolds the row holding the
+  current one, scrolls it clear of the pinned message and writes "n of m" into the box; a patch
+  reads the box's result as the host script posts it, so next and previous are no longer disabled),
   `chat-marks` (arrow, box, circle and text put on an image attached to the Claude chat, and a crop,
   from a pencil beside its preview's ×, so a screenshot can point at what the message is about:
   outlines in six highlighter colours a model names one way each, magenta first since these screens

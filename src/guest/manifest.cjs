@@ -23,6 +23,7 @@ module.exports = [
   require('./seams/chat-panels.cjs'),
   require('./seams/chat-calm.cjs'),
   require('./seams/chat-offscreen.cjs'),
+  require('./seams/chat-find.cjs'),
   require('./seams/chat-marks.cjs'),
   require('./seams/chat-text.cjs'),
   require('./seams/chat-retina.cjs'),
