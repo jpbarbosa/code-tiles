@@ -70,6 +70,13 @@ const OPEN_PINNED = OPEN
   .replace('return E$', 'let G=J?.pinned?{preview:!1}:void 0;return E$')
   .replace('showTextDocument(z)', 'showTextDocument(z,G)');
 
+// The same open as 2.1.339 spells it: the callback wrapped in a helper that takes the uri, runs the
+// callback with whatever the open resolved to, and then reads the document only if it was open as text.
+const OPEN_WRAPPED = OPEN_PINNED
+  .replace('.then((W)=>{', '.then(W$(z,(W)=>{')
+  .replace(/\}\)\}$/, '}))}');
+const WRAPPER = 'function W$(e,t){return async(r)=>{t(r);if(!r)return;r.document}}';
+
 // The panel's report as 2.1.316 spells it: the branches that bind nothing, then the binding, which
 // writes the panel into the map whether or not it is still open.
 const PANELS = 'reported(e,m,{isFarewell:b}){if(b){this.states.push(m);return}'
@@ -238,6 +245,17 @@ test('the show options the chat open passes reach the editor VS Code picks for w
     [['vscode.open', '/work/shot.png', { preview: false }]], 'a pinned link fell through unpinned');
   assert.deepEqual(await click(source, '/work/notes.md', { link: { pinned: true } }),
     [['text', '/work/notes.md', { preview: false }]], 'the options stopped reaching the text open');
+});
+
+// 2.1.339 moved the callback into a helper; the patch keeps the helper and the uri it is handed.
+test('a chat link the text editor refuses still opens when the open is wrapped in a helper', async () => {
+  const { source, refused } = linksSeam.apply(`${WRAPPER}class T{${OPEN_WRAPPED}}`);
+  assert.ok(!refused, refused);
+  assert.match(source, /\.then\(W\$\(z,\(W\)=>\{/, 'the helper was dropped from the rewrite');
+  assert.deepEqual(await click(source, '/tmp/shot.png', { binary: true, link: { pinned: true } }),
+    [['vscode.open', '/tmp/shot.png', { preview: false }]]);
+  assert.deepEqual(await click(source, '/work/notes.md', { location: { searchText: 'x' } }),
+    [['text', '/work/notes.md'], ['reveal', 'x']]);
 });
 
 // The bundle opens documents as text in other places too; this one is found by the location it goes
