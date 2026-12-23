@@ -26,7 +26,6 @@ export class ProfileMirror {
   }
 
   write() {
-    const entries = this.#extensions.entries();
     for (const profile of this.#profiles) {
       const dir = path.join(this.#home, profile.location);
       fs.mkdirSync(dir, { recursive: true });
@@ -40,7 +39,17 @@ export class ProfileMirror {
       writeIfChanged(path.join(dir, 'keybindings.json'), keybindingsFrom(profile.sources.keybindings, MOD_KEY));
 
       if (profile.sources.snippets) copyDir(profile.sources.snippets, path.join(dir, 'snippets'));
+    }
+    this.writeExtensions();
+  }
 
+  // The half an update under a running app needs. The rest would overwrite what a window has saved
+  // into its profile since the start.
+  writeExtensions() {
+    const entries = this.#extensions.entries();
+    for (const profile of this.#profiles) {
+      const dir = path.join(this.#home, profile.location);
+      fs.mkdirSync(dir, { recursive: true });
       writeIfChanged(path.join(dir, 'extensions.json'), manifestFor(profile, entries));
     }
   }

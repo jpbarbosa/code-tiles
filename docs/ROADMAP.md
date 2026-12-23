@@ -495,6 +495,20 @@ has read. They share the file, so they are spent in ONE pass over one pristine s
 seam at a time from the backup, each would start over and only the last edit would survive. A seam
 whose shape has moved is skipped by name and the others still land.
 
+**Every start updates every extension** (`updateAll` in `src/main/extensions.js`), before the server
+is spawned, so the first window loads the new one: a second when all are current, capped at 30, and
+nothing when offline. A pinned extension is left where it is.
+
+**While the app runs, the server's own update can trail Open VSX by most of a day.**
+`src/main/claude-update.js` asks Open VSX hourly and puts an Update
+button left of the usage meter while a newer version is out; the server's own update withdraws it.
+A click installs, never reloads: an open window runs what it loaded with, and a reload would end a
+Claude turn in it. It says nothing of windows still on an older version than the one installed.
+
+That install names a version, which the server pins, so `update` clears the pin: a pinned extension
+never updates again. It also points every mirrored profile at the new folder, since the mirror is
+otherwise written only at start.
+
 Nothing has to be done by hand. The app patches at start and again on every write to the server's
 `extensions.json` (`src/main/patches.js`), which the server makes only once a new version's folder
 is in place - it extracts into a hidden `.<uuid>` folder and renames that. A shape that moved is an

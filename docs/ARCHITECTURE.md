@@ -132,7 +132,8 @@ have - which is read and never written to.
 src/main/desktop.js     reads your install: which profiles exist, what each enables, which
                          folder uses which. Pure, no side effects, no Electron.
 src/main/extensions.js  ONE extensions directory for the app, holding the union of every
-                         profile's set. Installs what is missing, prunes what nothing wants.
+                         profile's set. Installs what is missing, prunes what nothing wants, updates
+                         the rest.
 src/main/profiles.js    the mirror on the server's disk: one directory per profile, holding
                          settings, keybindings, snippets and an extension subset.
 src/main/registry.js    the other half of a profile, which is browser state.
@@ -140,7 +141,7 @@ src/main/registry.js    the other half of a profile, which is browser state.
 
 The ordering is the whole thing, and each step is load-bearing:
 
-1. **Install and prune before the server is spawned.** It scans the extensions directory as it
+1. **Install, prune and update before the server is spawned.** It scans the extensions directory as it
    boots and will not notice an arrival until a window reloads.
 2. **Write the mirror**, layering each profile's own settings between the seams' `defaults` and
    their `settings`. A profile inherits nothing from the default one, so this is the only copy

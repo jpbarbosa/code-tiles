@@ -31,6 +31,10 @@ const NATIVE_PAYLOADS = [
   { id: 'ms-python.vscode-python-envs', dir: 'python-env-tools' },
 ];
 
+// A start waits on this before any window opens. Everything current costs a second, and a download
+// too slow for the rest is left to the server's own update.
+const UPDATE_ALL_MS = 30_000;
+
 export class Extensions {
   #bin;
   #dir;
@@ -50,6 +54,10 @@ export class Extensions {
 
   installed() {
     return new Set(this.entries().map((entry) => entry?.identifier?.id).filter(Boolean));
+  }
+
+  version(id) {
+    return this.entries().find((entry) => entry?.identifier?.id === id)?.version ?? null;
   }
 
   async install(wanted) {
@@ -73,6 +81,35 @@ export class Extensions {
       console.log(`[extensions] not on Open VSX: ${unavailable.sort().join(', ')}`);
     }
     return { installed: missing.filter((id) => now.has(id)), unavailable };
+  }
+
+  async update(id, version) {
+    await this.#run(['--install-extension', `${id}@${version}`]);
+    this.#unpin(id);
+    return this.version(id);
+  }
+
+  // One batch, which the server answers with "already installed" for whatever is current. A pin is
+  // somebody holding a version, and forcing would move it.
+  async updateAll({ timeout = UPDATE_ALL_MS } = {}) {
+    const before = this.entries().filter((entry) => entry?.identifier?.id && !entry.metadata?.pinned);
+    if (!before.length) return [];
+    await this.#run([...before.flatMap((entry) => ['--install-extension', entry.identifier.id]), '--force'], timeout);
+    const moved = before
+      .map((entry) => ({ id: entry.identifier.id, from: entry.version, to: this.version(entry.identifier.id) }))
+      .filter(({ from, to }) => to && to !== from);
+    for (const { id, from, to } of moved) console.log(`[extensions] updated ${id} ${from} -> ${to}`);
+    return moved;
+  }
+
+  // The server pins whatever is installed at a named version, which would end that extension's
+  // updates for good, its own and `updateAll`'s.
+  #unpin(id) {
+    const entries = this.entries();
+    const entry = entries.find((one) => one?.identifier?.id === id);
+    if (!entry?.metadata?.pinned) return;
+    entry.metadata.pinned = false;
+    write(path.join(this.#dir, 'extensions.json'), JSON.stringify(entries, null, 2));
   }
 
   // Nothing above ever uninstalls, so without this the directory only grows: an extension
@@ -132,13 +169,13 @@ export class Extensions {
     return { version: entry.version, dir: path.join(this.#dir, at) };
   }
 
-  #run(args) {
+  #run(args, timeout) {
     return new Promise((resolve) => {
       // The same binary the server is spawned from, so the same command line: on Windows it is a
       // .cmd shim that only cmd.exe will take.
       const command = serverCommand(this.#bin, ['--extensions-dir', this.#dir, ...args]);
       const child = spawn(command.file, command.args, {
-        shell: command.shell, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+        shell: command.shell, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], timeout,
       });
       child.stderr.on('data', (chunk) => process.stderr.write(`[extensions] ${chunk}`));
       child.on('exit', resolve);

@@ -13,6 +13,7 @@ const stage = document.getElementById('stage');
 const usage = document.getElementById('usage');
 const sound = document.getElementById('sound');
 const patches = document.getElementById('patches');
+const claudeUpdate = document.getElementById('claude-update');
 const splitters = document.getElementById('splitters');
 const stripScrim = document.getElementById('strip-scrim');
 
@@ -141,6 +142,15 @@ function renderPatches(missing = []) {
   const label = [...lines, 'npm test checks every anchor against this bundle.'].join('\n');
   patches.title = label;
   patches.setAttribute('aria-label', label);
+}
+
+function renderClaudeUpdate({ installed, available, updating }) {
+  claudeUpdate.hidden = !available && !updating;
+  claudeUpdate.disabled = updating;
+  claudeUpdate.querySelector('.label').textContent = updating ? 'Updating' : 'Update';
+  claudeUpdate.title = updating
+    ? 'Installing Claude Code…'
+    : `Claude Code ${available} is out, this app has ${installed}. Click to install it.`;
 }
 
 function renderChips(open) {
@@ -476,6 +486,8 @@ sound.addEventListener('click', () => call('sound:set', {
   rung: sound.getAttribute('aria-pressed') === 'true' ? 'off' : 'on',
 }));
 
+claudeUpdate.addEventListener('click', () => call('claude:update'));
+
 // The panel that opens under the widget is a window of its own, because one drawn in this page
 // would sit behind the tiles. Main places it; the only thing it needs from here is where.
 usage.addEventListener('click', () => {
@@ -490,6 +502,7 @@ buzz.volume = 0.5;
 window.ct.onEvent((message) => {
   if (message?.type === 'usage') return void renderUsage(message.payload);
   if (message?.type === 'patches') return void renderPatches(message.payload);
+  if (message?.type === 'claude-update') return void renderClaudeUpdate(message.payload);
   // Rewound rather than a new element per play, so two sessions landing together are one sound.
   if (message?.type === 'chime') {
     buzz.currentTime = 0;

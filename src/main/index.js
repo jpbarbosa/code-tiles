@@ -7,6 +7,7 @@ import { killStragglers } from './coalition.js';
 import { CodeServer, portHolder } from './server.js';
 import { Desk } from './desk.js';
 import { Extensions } from './extensions.js';
+import { ClaudeUpdate } from './claude-update.js';
 import { ExtensionPatches } from './patches.js';
 import { ProfileMirror } from './profiles.js';
 import { Projects } from './projects.js';
@@ -35,6 +36,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let server = null;
 let mirror = null;
 let patches = null;
+let claudeUpdate = null;
 let usage = null;
 let activity = null;
 let window = null;
@@ -73,6 +75,24 @@ function warnStandIn(parent, savedPort, serverPort) {
   });
 }
 
+// Said out loud because nothing else changes on screen: an open window keeps the extension it
+// loaded with, and reloading it is yours to time, since that ends a Claude turn running in it.
+async function updateClaude(parent) {
+  const result = await claudeUpdate.install();
+  if (!result || parent.isDestroyed()) return;
+  const landed = result.installed === result.wanted;
+  dialog.showMessageBox(parent, landed ? {
+    type: 'info',
+    message: `Claude Code ${result.installed} is installed`,
+    detail: 'Open projects keep the previous version until their window is reloaded: run '
+      + '"Developer: Reload Window" in each, once Claude is not working there.',
+  } : {
+    type: 'warning',
+    message: `Claude Code ${result.wanted} did not install`,
+    detail: `Still on ${result.installed}. The server's own update will try again later.`,
+  });
+}
+
 app.whenReady().then(async () => {
   // The app's half of dark: the traffic lights, the file dialog and every guest's
   // prefers-color-scheme, none of which a setting inside the editor reaches. The editor's half
@@ -96,6 +116,7 @@ app.whenReady().then(async () => {
   const extensions = new Extensions({ bin, dir: paths.extensions, missCache: paths.missCache });
   await extensions.install(desktop.wantedIds);
   extensions.prune(desktop.wantedIds);
+  await extensions.updateAll();
   extensions.graft(desktop.builds);
 
   // Seams go in over the desktop's settings file, where profile windows read application-scoped
@@ -122,6 +143,8 @@ app.whenReady().then(async () => {
     send: (missing) => {
       if (!window || window.isDestroyed()) return;
       window.webContents.send('ct:event', { type: 'patches', payload: missing });
+      // The same manifest write is how the server's own update shows up.
+      claudeUpdate?.publish();
     },
   });
   patches.apply();
@@ -208,6 +231,16 @@ app.whenReady().then(async () => {
   });
   usage.start();
 
+  claudeUpdate = new ClaudeUpdate({
+    extensions,
+    mirror,
+    send: (state) => {
+      if (window.isDestroyed()) return;
+      window.webContents.send('ct:event', { type: 'claude-update', payload: state });
+    },
+  });
+  claudeUpdate.start();
+
   const commands = installIpc({
     desk,
     usage,
@@ -216,6 +249,8 @@ app.whenReady().then(async () => {
     picker: new Picker({ parent: window }),
     events,
     patches,
+    claudeUpdate,
+    updateClaude: () => updateClaude(window),
   });
   installMenu({ desk, preferences, pick: commands['project:pick'], events });
 
@@ -243,7 +278,7 @@ app.whenReady().then(async () => {
 app.on('window-all-closed', () => {});
 
 app.on('before-quit', () => {
-  usage?.stop(); activity?.stop(); mirror?.stop(); patches?.stop(); server?.stop();
+  usage?.stop(); claudeUpdate?.stop(); activity?.stop(); mirror?.stop(); patches?.stop(); server?.stop();
   killStragglers();
 });
 process.on('exit', () => server?.stop());

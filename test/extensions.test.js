@@ -5,11 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { Extensions } from '../src/main/extensions.js';
+import { ProfileMirror } from '../src/main/profiles.js';
 import { readDesktop } from '../src/main/desktop.js';
 
-// `src/main/extensions.js`'s third half: the native payload Open VSX does not ship, taken off
-// your own VS Code. Nothing here spawns code-server - install and prune are the server's work,
-// and graft is ours, which is the half a test can hold.
+// `src/main/extensions.js`: the native payload Open VSX does not ship, taken off your own VS Code,
+// and what `update` asks the server for. Nothing here spawns code-server; `update` gets a stand-in
+// that records its arguments and writes the manifest a real install would.
 
 const ID = 'ms-python.python';
 const PAYLOAD = 'python-env-tools';
@@ -146,4 +147,72 @@ test('an escaping relativeLocation indexes nothing and grafts nothing', () => {
   const app = new Extensions({ bin: 'unused', dir: shared, missCache: path.join(root, 'missed.json') });
   assert.deepEqual(app.graft(new Map([[ID, [{ version: '1.0.0', dir: give }]]])), []);
   assert.equal(fs.existsSync(path.join(root, 'escaped')), false);
+});
+
+function server(root, version) {
+  const bin = path.join(root, 'code-server');
+  fs.writeFileSync(bin, `#!/bin/sh
+printf '%s\\n' "$@" > "${root}/args"
+printf '[{"identifier":{"id":"${ID}"},"version":"${version}","relativeLocation":"x","location":{"path":"/x"},"metadata":{"pinned":true}}]' > "$2/extensions.json"
+`, { mode: 0o755 });
+  return bin;
+}
+
+// The real server pins a named version, which the stand-in copies, so this also holds the unpin.
+test('update asks for the version named, reports the one that landed, and leaves it unpinned', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-update-'));
+  const dir = path.join(root, 'extensions');
+  fs.mkdirSync(dir);
+  const extensions = new Extensions({ bin: server(root, '2.0.0'), dir, missCache: path.join(root, 'missed.json') });
+  assert.equal(await extensions.update(ID, '2.0.0'), '2.0.0');
+  assert.equal(extensions.entries()[0].metadata.pinned, false);
+  assert.deepEqual(fs.readFileSync(path.join(root, 'args'), 'utf8').trim().split('\n').slice(2), ['--install-extension', `${ID}@2.0.0`]);
+});
+
+test('updateAll forces every extension but a pinned one, and says which moved', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-update-'));
+  const dir = path.join(root, 'extensions');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'extensions.json'), JSON.stringify([
+    ...manifest(ID, '1.0.0', 'x'),
+    { ...manifest('held.back', '1.0.0', 'y')[0], metadata: { pinned: true } },
+  ]));
+  const extensions = new Extensions({ bin: server(root, '2.0.0'), dir, missCache: path.join(root, 'missed.json') });
+  assert.deepEqual(await extensions.updateAll(), [{ id: ID, from: '1.0.0', to: '2.0.0' }]);
+  assert.deepEqual(fs.readFileSync(path.join(root, 'args'), 'utf8').trim().split('\n').slice(2), ['--install-extension', ID, '--force']);
+});
+
+test('updateAll gives up on a server that never answers, and the start goes on', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-update-'));
+  const dir = path.join(root, 'extensions');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'extensions.json'), JSON.stringify(manifest(ID, '1.0.0', 'x')));
+  const bin = path.join(root, 'code-server');
+  fs.writeFileSync(bin, '#!/bin/sh\nexec sleep 20\n', { mode: 0o755 });
+  const extensions = new Extensions({ bin, dir, missCache: path.join(root, 'missed.json') });
+  const started = Date.now();
+  assert.deepEqual(await extensions.updateAll({ timeout: 200 }), []);
+  assert.ok(Date.now() - started < 5000);
+});
+
+test('writeExtensions repoints a profile and leaves its settings alone', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-profiles-'));
+  const shared = path.join(root, 'extensions');
+  fs.mkdirSync(shared);
+  fs.writeFileSync(path.join(shared, 'extensions.json'), JSON.stringify([
+    { ...manifest(ID, '2.0.0', `${ID}-2.0.0`)[0], metadata: { isApplicationScoped: true } },
+    ...manifest('other.unwanted', '1.0.0', 'other.unwanted-1.0.0'),
+  ]));
+  const home = path.join(root, 'profiles');
+  fs.mkdirSync(path.join(home, 'p1'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'p1', 'settings.json'), 'saved by a window');
+
+  const profiles = [{ location: 'p1', extensionIds: new Set([ID]), sources: {} }];
+  const extensions = new Extensions({ bin: 'unused', dir: shared, missCache: path.join(root, 'missed.json') });
+  new ProfileMirror({ home, profiles, extensions }).writeExtensions();
+
+  const written = JSON.parse(fs.readFileSync(path.join(home, 'p1', 'extensions.json'), 'utf8'));
+  assert.deepEqual(written.map((entry) => [entry.identifier.id, entry.version, entry.metadata]), [[ID, '2.0.0', {}]]);
+  assert.equal(fs.readFileSync(path.join(home, 'p1', 'settings.json'), 'utf8'), 'saved by a window');
+  assert.equal(fs.existsSync(path.join(home, 'p1', 'keybindings.json')), false);
 });

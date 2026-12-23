@@ -354,6 +354,27 @@ body[data-sorting] .chip .close { cursor: grabbing; }
   & svg { width: 16px; height: 16px; fill: currentColor; }
 }
 
+#claude-update {
+  height: var(--control);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: calc(4px * var(--corner-scale));
+  background: transparent;
+  color: var(--claude);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1;
+  cursor: default;
+
+  &[hidden] { display: none; }
+  &:hover { background: rgb(255 255 255 / 0.08); }
+  &:disabled { opacity: 0.5; }
+  & svg { width: 16px; height: 16px; fill: currentColor; }
+}
+
 #usage {
   flex: 0 0 auto;
   display: flex;

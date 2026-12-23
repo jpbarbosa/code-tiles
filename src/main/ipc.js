@@ -8,7 +8,7 @@ import { homeRow, pickerRows } from './picker-rows.js';
 // a row here, never a channel, and the shell never talks to a guest directly. The table is
 // returned as well as installed: a menu item and the button that does the same thing are one
 // behaviour, and the menu is just another caller.
-export function installIpc({ desk, usage, popover, picker, preferences, events, patches }) {
+export function installIpc({ desk, usage, popover, picker, preferences, events, patches, claudeUpdate, updateClaude }) {
   const projects = desk.projects;
   const rows = (query) => pickerRows(projects.all(), { query });
   // The folder dialog, from the picker's last row or in place of a picker with nothing in it.
@@ -19,16 +19,17 @@ export function installIpc({ desk, usage, popover, picker, preferences, events, 
   // back to the tile BEFORE the command runs, so a screen this opens (the picker, the usage
   // panel) still takes it from there, and the press that dismisses that screen leaves the next
   // keystroke in an editor rather than in the shell page, where it would re-fire the button.
-  const STRIP_COMMANDS = new Set(['layout:set', 'mode:set', 'project:menu', 'project:pick', 'sound:set', 'usage:popover']);
+  const STRIP_COMMANDS = new Set(['claude:update', 'layout:set', 'mode:set', 'project:menu', 'project:pick', 'sound:set', 'usage:popover']);
 
   const commands = {
-    'state': () => { desk.render(); usage.publish(); picker.publish(); patches.publish(); },
+    'state': () => { desk.render(); usage.publish(); picker.publish(); patches.publish(); claudeUpdate.publish(); },
     'ground': ({ ground }) => desk.setGround(ground),
     // A window saying it was clicked into. Its own focus is already there.
     'focus': (_payload, folder) => desk.adoptFocus(folder),
     // A window saying what its own parts are doing; the strip choosing for every window at once.
     'layout': ({ parts }, folder) => desk.reportParts(folder, parts),
     'layout:set': ({ part, visible }) => desk.setLayout(part, visible),
+    'claude:update': () => updateClaude(),
     // The panel is a window of its own, so it asks for what it draws and says how tall it got.
     'usage:popover': ({ anchor }) => popover.toggle(anchor),
     'usage:state': () => usage.state,
